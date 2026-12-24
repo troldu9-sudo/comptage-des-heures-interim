@@ -1,0 +1,46 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Tout ce qui n'est pas autorisé ici est refusé, y compris lister et supprimer.
+    match /feuilles/{id} {
+      allow get: if true;
+      allow create: if creationValide(id);
+      allow update: if reponseValide() || decisionValide();
+
+      function avant() { return resource.data; }
+      function apres() { return request.resource.data; }
+      function champsModifies() { return apres().diff(avant()).affectedKeys(); }
+      function texte(v) { return v is string && v.size() > 0 && v.size() < 200000; }
+
+      // 1. L'intérimaire envoie ses heures (chiffrées).
+      function creationValide(id) {
+        return id.size() >= 20
+          && apres().keys().hasOnly(['feuille', 'verrou', 'creeLe'])
+          && texte(apres().feuille)
+          && apres().verrou is string && apres().verrou.matches('^[0-9a-f]{64}$')
+          && apres().creeLe == request.time;
+      }
+
+      // 2. Le responsable signe, une seule fois.
+      function reponseValide() {
+        return !('reponse' in avant())
+          && champsModifies().hasOnly(['reponse', 'reponseLe'])
+          && texte(apres().reponse)
+          && apres().reponseLe == request.time;
+      }
+
+      // 3. L'intérimaire accepte ou conteste, une seule fois. "preuve" est le code
+      // resté sur son téléphone ; "verrou" en est l'empreinte.
+      function decisionValide() {
+        return 'reponse' in avant()
+          && !('decision' in avant())
+          && champsModifies().hasOnly(['decision', 'decisionLe', 'preuve'])
+          && texte(apres().decision)
+          && apres().preuve is string
+          && hashing.sha256(apres().preuve).toHexString().lower() == avant().verrou
+          && apres().decisionLe == request.time;
+      }
+    }
+  }
+}
