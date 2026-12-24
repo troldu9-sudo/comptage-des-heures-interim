@@ -126,3 +126,8 @@ button:disabled { opacity: .55; cursor: default; }
   color: #fff;
 }
 #annonce:empty { display: none; }
+
+@media (max-width: 480px) {
+  .heures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .heures > :last-child { grid-column: 1 / -1; }
+}
